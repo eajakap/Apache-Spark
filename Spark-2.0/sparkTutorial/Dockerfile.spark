@@ -1,0 +1,13 @@
+FROM eclipse-temurin:8-jre
+
+ENV SPARK_HOME=/opt/spark
+
+ADD https://raw.githubusercontent.com/apache/spark/v2.1.0/bin/spark-submit /opt/spark/bin/spark-submit
+ADD https://raw.githubusercontent.com/apache/spark/v2.1.0/bin/spark-class /opt/spark/bin/spark-class
+ADD https://raw.githubusercontent.com/apache/spark/v2.1.0/bin/load-spark-env.sh /opt/spark/bin/load-spark-env.sh
+
+RUN chmod 755 /opt/spark/bin/spark-submit /opt/spark/bin/spark-class \
+    && mkdir -p /opt/spark/jars /workspace/in /workspace/out
+
+WORKDIR /workspace
+ENTRYPOINT ["/opt/spark/bin/spark-submit"]

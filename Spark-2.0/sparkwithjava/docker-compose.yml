@@ -1,0 +1,80 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-course_data}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD before starting Compose}
+      POSTGRES_HOST_AUTH_METHOD: md5
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres/init-auth.sql:/docker-entrypoint-initdb.d/init-auth.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  spark:
+    profiles: ["jobs"]
+    image: ${SPARK_IMAGE_REPOSITORY:-sparkwithjava-local}:${PROJECT:-project1}
+    build:
+      context: .
+      args:
+        PROJECT: ${PROJECT:-project1}
+    environment:
+      JOB_CLASS: ${JOB_CLASS:-com.jobreadyprogrammer.spark.Application}
+      JDBC_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-course_data}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD before starting Compose}
+      SPARK_LOCAL_IP: 127.0.0.1
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  spark-master:
+    image: ${SPARK_IMAGE_REPOSITORY:-sparkwithjava-local}:${PROJECT:-project1}
+    entrypoint: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.master.Master", "--host", "spark-master"]
+    ports:
+      - "127.0.0.1:${SPARK_MASTER_UI_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "bash", "-c", "echo > /dev/tcp/spark-master/7077"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  spark-worker:
+    image: ${SPARK_IMAGE_REPOSITORY:-sparkwithjava-local}:${PROJECT:-project1}
+    entrypoint: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.worker.Worker", "--host", "spark-worker", "--cores", "2", "--memory", "1g", "spark://spark-master:7077"]
+    ports:
+      - "127.0.0.1:${SPARK_WORKER_UI_PORT:-8081}:8081"
+    healthcheck:
+      test: ["CMD", "bash", "-c", "echo > /dev/tcp/spark-worker/8081"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    depends_on:
+      spark-master:
+        condition: service_healthy
+
+  spark-submit:
+    profiles: ["jobs"]
+    image: ${SPARK_IMAGE_REPOSITORY:-sparkwithjava-local}:${PROJECT:-project1}
+    entrypoint: ["/bin/sh", "/opt/spark-submit.sh"]
+    environment:
+      JOB_CLASS: ${JOB_CLASS:-com.jobreadyprogrammer.spark.Application}
+      JDBC_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-course_data}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD before starting Compose}
+    ports:
+      - "127.0.0.1:${SPARK_JOB_UI_PORT:-4040}:4040"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      spark-worker:
+        condition: service_healthy
+
+volumes:
+  postgres-data:

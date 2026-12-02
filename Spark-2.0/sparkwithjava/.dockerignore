@@ -1,0 +1,9 @@
+.git
+.idea
+.recommenders
+.env
+.env.*
+**/target
+**/spark-warehouse
+**/metastore_db
+**/derby.log

@@ -1,0 +1,99 @@
+services:
+  spark-master:
+    profiles: ["cluster"]
+    build:
+      context: .
+      dockerfile: Dockerfile.spark
+      target: standalone
+    command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.master.Master", "--host", "spark-master"]
+    ports:
+      - "127.0.0.1:${SPARK_MASTER_PORT:-7077}:7077"
+      - "127.0.0.1:${SPARK_MASTER_UI_PORT:-18888}:8080"
+  spark-worker:
+    profiles: ["cluster"]
+    build:
+      context: .
+      dockerfile: Dockerfile.spark
+      target: standalone
+    command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.worker.Worker", "--host", "spark-worker", "--webui-port", "${SPARK_WORKER_UI_PORT:-18889}", "--cores", "2", "--memory", "1g", "spark://spark-master:7077"]
+    environment:
+      SPARK_PUBLIC_DNS: localhost
+    depends_on:
+      - spark-master
+    ports:
+      - "127.0.0.1:${SPARK_WORKER_UI_PORT:-18889}:${SPARK_WORKER_UI_PORT:-18889}"
+    volumes:
+      - ./data:/app/data
+  cluster-job:
+    profiles: ["cluster"]
+    build: .
+    init: true
+    environment:
+      SPARK_LOCAL_HOSTNAME: cluster-job
+      JAVA_TOOL_OPTIONS: >-
+        -Dspark.master=spark://spark-master:7077
+        -Dspark.driver.host=cluster-job
+        -Dspark.jars=/app/bda.jar
+        -Dspark.executor.memory=512m
+        -Dspark.sql.warehouse.dir=file:///tmp/spark-warehouse
+        -Ddemo.jdbc.url=jdbc:mysql://mysql:3306/demo
+        -Ddemo.jdbc.user=spark_demo
+        -Ddemo.jdbc.password=spark_demo
+    volumes:
+      - ./data:/app/data
+    ports:
+      - "4040:4040"
+  spark-submit:
+    profiles: ["cluster"]
+    build:
+      context: .
+      dockerfile: Dockerfile.spark
+      target: submit
+    init: true
+    environment:
+      SPARK_LOCAL_HOSTNAME: spark-submit
+      JAVA_TOOL_OPTIONS: >-
+        -Dspark.sql.warehouse.dir=file:///tmp/spark-warehouse
+        -Ddemo.jdbc.url=jdbc:mysql://mysql:3306/demo
+        -Ddemo.jdbc.user=spark_demo
+        -Ddemo.jdbc.password=spark_demo
+    volumes:
+      - ./data:/app/data
+    ports:
+      - "4040:4040"
+  spark:
+    build: .
+    init: true
+    environment:
+      SPARK_LOCAL_IP: 127.0.0.1
+      JAVA_TOOL_OPTIONS: >-
+        -Dspark.sql.warehouse.dir=file:///tmp/spark-warehouse
+        -Ddemo.jdbc.url=jdbc:mysql://mysql:3306/demo
+        -Ddemo.jdbc.user=spark_demo
+        -Ddemo.jdbc.password=spark_demo
+    volumes:
+      - ./data:/app/data
+    ports:
+      - "4040:4040"
+  mysql:
+    image: mysql:5.7
+    profiles: ["mysql"]
+    environment:
+      MYSQL_ROOT_PASSWORD: local_root_password
+      MYSQL_DATABASE: demo
+      MYSQL_USER: spark_demo
+      MYSQL_PASSWORD: spark_demo
+    ports:
+      - "127.0.0.1:3307:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./docker\mysql\init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysql -h 127.0.0.1 -u spark_demo -pspark_demo demo -e 'SELECT 1 FROM demotable LIMIT 1'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+volumes:
+  mysql-data:

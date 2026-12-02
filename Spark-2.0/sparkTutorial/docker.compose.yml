@@ -1,0 +1,16 @@
+services:
+  spark:
+    build:
+      context: .
+      dockerfile: Dockerfile.spark
+    working_dir: /workspace
+    ports:
+      - "127.0.0.1:${SPARK_UI_PORT:-4040}:4040"
+    volumes:
+      - ./build/libs/StackOverFlowSurvey-spark.jar:/opt/spark/jars/StackOverFlowSurvey-spark.jar:ro
+      - ./in:/workspace/in:ro
+      - ./out:/workspace/out
+    command:
+      - --class
+      - com.sparkTutorial.rdd.count.CountExample
+      - /opt/spark/jars/StackOverFlowSurvey-spark.jar

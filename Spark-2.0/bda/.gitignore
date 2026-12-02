@@ -1,0 +1,7 @@
+.idea/
+*.crc
+_SUCCESS
+*.prefs
+part-*
+*.class
+target/

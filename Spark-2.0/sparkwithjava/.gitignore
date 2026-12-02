@@ -1,0 +1,10 @@
+/.metadata/
+.classpath
+.project
+.idea/
+
+# Spark-generated local data and build output
+**/spark-warehouse/
+**/metastore_db/
+derby.log
+**/target/

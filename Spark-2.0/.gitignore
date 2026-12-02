@@ -1,0 +1,29 @@
+# Gradle and build output
+.gradle/
+build/
+target/
+out/
+*.class
+
+# IntelliJ IDEA and Eclipse
+.idea
+.recommenders
+*.iml
+*.ipr
+*.iws
+*.zip
+.classpath
+.project
+.settings/
+.metadata/
+
+# Spark local runtime data
+spark-warehouse/
+metastore_db/
+derby.log
+*.crc
+_SUCCESS
+
+# Operating system files
+Thumbs.db
+.DS_Store

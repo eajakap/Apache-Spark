@@ -1,0 +1,21 @@
+FROM maven:3.9.9-eclipse-temurin-8 AS download
+WORKDIR /tmp
+RUN curl -fsSLo spark.tgz https://archive.apache.org/dist/spark/spark-2.0.0/spark-2.0.0-bin-hadoop2.7.tgz \
+    && echo "8a14410a906926d2593e45e1ffd7e26c4e9223df94ad9902fc62cad6b900a8fcc22944fb6e9dfc2c4b35066a7d0c1e676ce4d0db35dee36dac2deea6b83c1f24  spark.tgz" | sha512sum -c - \
+    && tar -xzf spark.tgz
+
+FROM eclipse-temurin:8-jre AS standalone
+COPY --from=download /tmp/spark-2.0.0-bin-hadoop2.7 /opt/spark
+ENV SPARK_HOME=/opt/spark
+WORKDIR /app
+
+FROM maven:3.9.9-eclipse-temurin-8 AS application
+WORKDIR /build
+COPY pom.xml .
+COPY src ./src
+RUN mvn -B -DskipTests package dependency:copy-dependencies -DoutputDirectory=target/dependency
+
+FROM standalone AS submit
+COPY --from=application /build/target/bda-0.0.1-SNAPSHOT.jar /app/bda.jar
+COPY --from=application /build/target/dependency/mysql-connector-java-5.1.6.jar /app/mysql-connector-java.jar
+ENTRYPOINT ["/opt/spark/bin/spark-submit"]
